@@ -1,0 +1,68 @@
+# Agena Service Portal trên Synology NAS (Container Manager → Dự án).
+# Mọi mật khẩu nằm trong file .env cùng thư mục (không đưa lên git / không gửi cho ai).
+name: agena-service
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: agena-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: agena_service
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Thiếu APP_DB_PASSWORD trong .env}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+      - ./deploy/db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d agena_service"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # Không mở cổng CSDL ra ngoài.
+
+  web:
+    build:
+      context: .
+      args:
+        TRUSTED_ORIGINS: ${TRUSTED_ORIGINS}
+    image: agena-service-web:latest
+    container_name: agena-web
+    restart: unless-stopped
+    # Chỉ truyền những biến web cần (không đưa mật khẩu postgres / token tunnel vào web).
+    environment:
+      DATABASE_URL: postgres://agena_app:${APP_DB_PASSWORD}@db:5432/agena_service
+      UPLOAD_DIR: /data/uploads
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Thiếu BETTER_AUTH_URL trong .env}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Thiếu BETTER_AUTH_SECRET trong .env}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      IP_ADDRESS_HEADERS: ${IP_ADDRESS_HEADERS:-}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      - ./data/uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    # Chỉ bật 2 dòng dưới nếu dùng Reverse Proxy của DSM / Cloudflare DNS thay cho Tunnel:
+    # ports:
+    #   - "3000:3000"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: agena-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Thiếu TUNNEL_TOKEN trong .env}
+    depends_on:
+      - web

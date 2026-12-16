@@ -1,0 +1,147 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { FormRow } from "@/components/form/form-row";
+import { Panel } from "@/components/panel";
+import { fmt } from "@/i18n";
+import { getDict } from "@/i18n/server";
+import { requireUser } from "@/lib/auth/get-session";
+import { AppError } from "@/lib/errors/app-error";
+import { formatDate } from "@/lib/format";
+import { isStaff } from "@/lib/rbac/role-permissions";
+import { DocumentsTable } from "@/features/tickets/components/documents-table";
+import { MessageThread } from "@/features/tickets/components/message-thread";
+import { MarkTicketRead } from "@/features/tickets/components/mark-ticket-read";
+import { NewMessageComposer } from "@/features/tickets/components/new-message-composer";
+import { ReadCheck, ReadField } from "@/features/tickets/components/read-field";
+import { ShippingForm } from "@/features/tickets/components/shipping-form";
+import { SparePartsTable } from "@/features/tickets/components/spare-parts-table";
+import { StaffControls } from "@/features/tickets/components/staff-controls";
+import { UploadDocumentsButton } from "@/features/tickets/components/upload-documents-button";
+import { getTicketDetail, listAssignableStaff } from "@/features/tickets/ticket-queries";
+
+export async function generateMetadata({ params }: PageProps<"/tickets/[id]">): Promise<Metadata> {
+  const [{ id }, t] = await Promise.all([params, getDict()]);
+  return { title: fmt(t.ticket.panel, { id }) };
+}
+
+async function loadDetail(user: Awaited<ReturnType<typeof requireUser>>, id: number) {
+  try {
+    return await getTicketDetail(user, id);
+  } catch (err) {
+    if (err instanceof AppError && err.code === "NOT_FOUND") notFound();
+    throw err;
+  }
+}
+
+export default async function TicketDetailPage({ params }: PageProps<"/tickets/[id]">) {
+  const [user, t, { id: rawId }] = await Promise.all([requireUser(), getDict(), params]);
+  const id = Number(rawId);
+  if (!Number.isInteger(id) || id <= 0) notFound();
+
+  const staff = isStaff(user.role);
+  const [d, assignable] = await Promise.all([loadDetail(user, id), staff ? listAssignableStaff() : Promise.resolve([])]);
+  const { ticket, device, model } = d;
+  const tk = t.ticket;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <MarkTicketRead ticketId={ticket.id} entryCount={d.entries.length} />
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+        {/* Cột trái: thông tin ticket */}
+        <div className="flex flex-col gap-5">
+          {/* Giữ đúng các ô như trang "Ticket Details" của cổng dịch vụ gốc. */}
+          <Panel title={tk.infoPanel}>
+            <div className="flex flex-col gap-3.5">
+              <FormRow label={tk.ticketId}>
+                <ReadField>{ticket.id}</ReadField>
+              </FormRow>
+              <FormRow label={tk.requestDate}>
+                <ReadField>{formatDate(ticket.createdAt)}</ReadField>
+              </FormRow>
+              <FormRow label={tk.deviceName}>
+                <ReadField>{model.name}</ReadField>
+              </FormRow>
+              <FormRow label={tk.deviceSerial}>
+                <ReadField>{device.serialNumber}</ReadField>
+              </FormRow>
+              {/* Dòng máy không có tay cầm (vd Dermalux) → bỏ 2 ô HP. */}
+              {model.hasHandpiece && (
+                <>
+                  <FormRow label="">
+                    <ReadCheck checked={ticket.type === "handpiece"} label={tk.hp} />
+                  </FormRow>
+                  <FormRow label={tk.hpSerial}>
+                    <ReadField>{ticket.handpieceSerial ?? ""}</ReadField>
+                  </FormRow>
+                </>
+              )}
+              <FormRow label={tk.stateOfTicket}>
+                <ReadField>{t.states[ticket.state]}</ReadField>
+              </FormRow>
+              <FormRow label={tk.deliveryDate}>
+                <ReadField>{formatDate(device.deliveryDate)}</ReadField>
+              </FormRow>
+              <FormRow label="">
+                <div className="flex flex-col gap-3">
+                  <ReadCheck checked={ticket.issueFixed} label={tk.issueFixed} />
+                  <ReadCheck checked={ticket.personInjured} label={tk.injuredWarning} />
+                </div>
+              </FormRow>
+              <FormRow label={tk.fileUpload}>
+                <UploadDocumentsButton ticketId={ticket.id} />
+              </FormRow>
+            </div>
+          </Panel>
+
+          {staff && (
+            <Panel title={tk.staffPanel} className="border-primary/30">
+              <StaffControls
+                key={`${ticket.state}-${ticket.assignedToId}-${ticket.issueFixed}`}
+                ticketId={ticket.id}
+                state={ticket.state}
+                assignedToId={ticket.assignedToId}
+                issueFixed={ticket.issueFixed}
+                staff={assignable}
+              />
+            </Panel>
+          )}
+        </div>
+
+        {/* Cột phải: mô tả lỗi + trao đổi */}
+        <div className="flex flex-col gap-5">
+          <Panel title={t.newTicket.errorDescription} bodyClassName="p-0">
+            <div className="max-h-56 overflow-y-auto px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words md:px-5">{ticket.errorDescription}</div>
+          </Panel>
+          <Panel title={tk.dialogPanel}>
+            <MessageThread entries={d.entries} t={t} />
+            <div className="mt-3">
+              <NewMessageComposer ticketId={ticket.id} />
+            </div>
+          </Panel>
+        </div>
+      </div>
+
+      <Panel title={tk.documentsPanel} actions={<UploadDocumentsButton ticketId={ticket.id} size="sm" />}>
+        <DocumentsTable
+          ticketId={ticket.id}
+          currentUserId={user.id}
+          staff={staff}
+          docs={d.documents.map((x) => ({ ...x, createdAt: x.createdAt.toISOString() }))}
+        />
+      </Panel>
+
+      <Panel title={tk.sparePanel}>
+        <SparePartsTable ticketId={ticket.id} staff={staff} parts={d.spareParts} />
+      </Panel>
+
+      <div className="max-w-md">
+        <ShippingForm
+          key={`${ticket.shippingCompany}-${ticket.trackingNumber}`}
+          ticketId={ticket.id}
+          shippingCompany={ticket.shippingCompany}
+          trackingNumber={ticket.trackingNumber}
+        />
+      </div>
+    </div>
+  );
+}

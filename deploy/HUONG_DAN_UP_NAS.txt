@@ -1,0 +1,218 @@
+HUONG DAN DUA AGENA SERVICE PORTAL LEN NAS SYNOLOGY
+Ten mien: https://services.agena.com.vn
+Cach chay: Container Manager (Docker) + Cloudflare Tunnel
+==================================================================
+
+Sau khi lam xong se co 3 container:
+  - agena-db     : PostgreSQL. Database bat dau trong, chi co 1 tai khoan admin moi.
+  - agena-web    : trang web.
+  - agena-tunnel : Cloudflare Tunnel, dua web ra internet. Khong can mo port tren router.
+
+Du lieu nam trong thu muc tren NAS (xoa container cung khong mat du lieu):
+  /docker/agena-service/data/postgres   -> database
+  /docker/agena-service/data/uploads    -> tai lieu khach hang tai len
+
+
+------------------------------------------------------------------
+BUOC 1. CHUAN BI FILE .env (lam tren may tinh, TRUOC khi upload)
+------------------------------------------------------------------
+1. Giai nen agena-service.zip ra may tinh.
+2. Trong thu muc agena-service, copy file ".env.production.example"
+   va doi ten ban copy thanh ".env".
+   - Dung Notepad. Khi luu, chon "Save as type: All files" de file
+     khong bi thanh ".env.txt".
+3. Mo .env va dien cac gia tri sau:
+
+   BETTER_AUTH_SECRET  : chuoi ngau nhien 40 ky tu. KHONG DOI sau khi da chay that:
+                         doi la cac mat khau khach luu tren web (de admin xem lai)
+                         khong doc lai duoc, phai cap mat khau moi cho tung nguoi.
+   POSTGRES_PASSWORD   : mat khau quan tri PostgreSQL.
+   APP_DB_PASSWORD     : mat khau user "agena_app" ma web dung.
+                         Phai KHAC POSTGRES_PASSWORD.
+   ADMIN_USERNAME      : ten dang nhap admin dau tien. De "admin" cung duoc.
+   ADMIN_PASSWORD      : mat khau tam cho admin, toi thieu 8 ky tu.
+                         Dang nhap xong nen tu doi (menu "Doi mat khau").
+   TUNNEL_TOKEN        : lay o BUOC 2.
+   SMTP_USER/SMTP_PASS/MAIL_FROM : Gmail gui thong bao.
+                         SMTP_PASS la "Mat khau ung dung" cua Gmail.
+                         Nen tao mat khau ung dung MOI cho NAS.
+
+   Voi cac mat khau va BETTER_AUTH_SECRET: chi dung chu cai va so.
+   Co the tao bang PowerShell tren may tinh (moi lan chay ra 1 chuoi moi):
+
+     -join ((48..57)+(65..90)+(97..122) | Get-Random -Count 40 | % {[char]$_})
+
+   Giu cac dong BETTER_AUTH_URL va TRUSTED_ORIGINS = https://services.agena.com.vn.
+   KHONG gui file .env cho ai, khong chup man hinh file nay.
+
+
+------------------------------------------------------------------
+BUOC 2. TAO CLOUDFLARE TUNNEL (tren trinh duyet)
+------------------------------------------------------------------
+1. Vao https://one.dash.cloudflare.com, chon tai khoan dang quan ly agena.com.vn.
+2. Vao Networks > Tunnels > Create a tunnel > chon Cloudflared.
+3. Dat ten: agena-service > Save tunnel.
+4. Man hinh tiep theo hien lenh cai dat co doan "--token eyJ...".
+   Copy phan chuoi dai sau chu --token (bat dau bang eyJ),
+   dan vao dong TUNNEL_TOKEN= trong file .env.
+   KHONG can chay lenh cai dat do. Container agena-tunnel se tu chay.
+5. Bam Next de sang phan Public Hostname va nhap:
+     Subdomain : services
+     Domain    : agena.com.vn
+     Path      : (de trong)
+     Type      : HTTP
+     URL       : web:3000
+   Bam Save.
+   Neu Cloudflare bao da co ban ghi DNS "services": vao DNS cua agena.com.vn,
+   xoa ban ghi "services" cu, roi lam lai buoc nay.
+   Luu y: ten mien agena.com.vn phai dang quan ly DNS tren Cloudflare
+   (nameserver tro ve Cloudflare) thi moi chon duoc o muc Domain.
+
+   Neu cong ty DA CO san 1 tunnel chay tren NAS (cho web cu):
+   van tao tunnel rieng nhu tren la don gian nhat. Hai tunnel chay
+   song song khong anh huong nhau.
+
+
+------------------------------------------------------------------
+BUOC 3. UPLOAD LEN NAS
+------------------------------------------------------------------
+1. Mo DSM > File Station > thu muc chia se "docker".
+   Thu muc nay co san khi da cai Container Manager.
+2. Tao thu muc con: agena-service
+3. Upload TOAN BO noi dung thu muc agena-service tren may tinh
+   (gom ca file .env vua tao) vao /docker/agena-service.
+   Ket qua dung la:
+     /docker/agena-service/docker-compose.yml
+     /docker/agena-service/Dockerfile
+     /docker/agena-service/.env
+     /docker/agena-service/src/...
+     /docker/agena-service/deploy/...
+   Cach khac: upload file zip roi chuot phai > Extract tren NAS,
+   sau do upload rieng file .env vao cung cho.
+4. Neu File Station khong hien file .env: bam bieu tuong banh rang
+   (Settings) > tick "Show hidden files".
+
+
+------------------------------------------------------------------
+BUOC 4. TAO PROJECT TRONG CONTAINER MANAGER
+------------------------------------------------------------------
+1. DSM > Container Manager > Project > Create.
+2. Dien:
+     Project name : agena-service
+     Path         : /docker/agena-service
+     Source       : Use existing docker-compose.yml
+3. Next. Neu hoi "Web portal settings" thi BO QUA, khong tick.
+4. Next > Done. NAS se build image roi khoi dong 3 container.
+   - Lan dau mat khoang 5-20 phut, tuy CPU cua NAS.
+   - NAS can con trong khoang 2 GB RAM luc build.
+     Neu build bao loi "out of memory" / "killed": tat bot ung dung khac roi Build lai.
+5. Xong khi tab Project hien agena-service mau xanh (Running).
+
+
+------------------------------------------------------------------
+BUOC 5. KIEM TRA
+------------------------------------------------------------------
+1. Container Manager > Container > agena-web > Log (hoac Details > Log).
+   Phai thay:
+     [deploy] Migration xong
+     [deploy] Da tao tai khoan Quan tri "admin" ...
+     Ready
+   Neu thay "[deploy] LOI: ..." thi doc dong loi:
+   - "chua co Quan tri: dat ADMIN_PASSWORD" -> ADMIN_PASSWORD trong .env trong hoac ngan hon 8 ky tu.
+   - "password authentication failed" -> xem muc LOI THUONG GAP o cuoi.
+2. Container agena-tunnel > Log: phai thay "Registered tunnel connection".
+   Trang Tunnels tren Cloudflare phai hien trang thai HEALTHY.
+3. Mo https://services.agena.com.vn
+   -> dang nhap bang ADMIN_USERNAME / ADMIN_PASSWORD
+   -> vao menu "Doi mat khau" -> dat mat khau that (web khong bat buoc,
+      nhung nen doi vi mat khau tam nam trong file .env).
+4. Kiem tra bao mat: mo cua so AN DANH (chua dang nhap), vao
+     https://services.agena.com.vn/api/live
+   Ket qua PHAI la loi 401, khong duoc ra du lieu.
+5. Sau khi da doi mat khau admin: mo .env tren NAS, xoa gia tri ADMIN_PASSWORD
+   (de trong: ADMIN_PASSWORD=). Khong can khoi dong lai.
+6. Database ban dau chi co:
+   - 1 tai khoan admin;
+   - 5 dong may: Dermablate Laser, Dermalux Flex MD, Dermalux Triwave MD,
+     Dermalux Compact Lite, Dermalux Led Facemask.
+   Khong co khach hang, may hay ticket nao.
+   Admin vao muc Thiet bi de kiem tra cac dong may.
+   Vao muc Khach hang > Them moi: nhap khach hang + ten dang nhap
+   -> tu nhap mat khau (toi thieu 8 ky tu)
+   -> ghi lai / bam sao chep de gui cho khach
+   (xem lai sau bang nut chia khoa tren dong tai khoan).
+   Tai khoan nhan vien (KTV) tao o phan "Tai khoan nhan vien Agena"
+   cuoi trang Khach hang.
+
+
+------------------------------------------------------------------
+BUOC 6. SAO LUU TU DONG (bat buoc)
+------------------------------------------------------------------
+1. File Station: tao thu muc /docker/agena-service/backups
+2. DSM > Control Panel > Task Scheduler > Create > Scheduled Task > User-defined script.
+     General : Task = Agena backup DB, User = root
+     Schedule: Daily, 02:00
+     Task Settings > Run command, dan nguyen 2 dong:
+
+/usr/local/bin/docker exec agena-db pg_dump -U postgres -Fc agena_service > /volume1/docker/agena-service/backups/agena_$(date +\%Y\%m\%d).dump
+find /volume1/docker/agena-service/backups -name "*.dump" -mtime +30 -delete
+
+   Luu y: neu thu muc "docker" khong nam o volume1 thi sua /volume1 cho dung.
+   Chuot phai vao task > Run de chay thu, roi kiem tra co file .dump trong backups.
+3. Hyper Backup: sao luu thu muc /docker/agena-service, trong do co
+   data/uploads, backups va .env, sang o khac / USB / cloud.
+   Nen loai tru data/postgres vi da co file .dump.
+
+
+------------------------------------------------------------------
+CAP NHAT PHIEN BAN MOI (khi co goi moi)
+------------------------------------------------------------------
+1. Chay task "Agena backup DB" mot lan (chuot phai > Run).
+2. Upload code moi de len /docker/agena-service.
+   KHONG xoa / de len: .env, data/, backups/.
+3. Container Manager > Project > agena-service > Action > Build.
+   Hoac: Stop > Build > Start.
+4. Database tu cap nhat khi web khoi dong. Kiem tra log agena-web nhu BUOC 5.
+
+
+------------------------------------------------------------------
+BAO MAT NAS
+------------------------------------------------------------------
+- KHONG mo port DSM (5000/5001) ra internet. Port PostgreSQL khong mo
+  (compose da khong publish).
+- Bat Control Panel > Security > Account > Auto Block.
+- (Tuy chon) Cloudflare Access: chi email/OTP duoc phep moi mo duoc web.
+  Chi nen bat neu khach hang chap nhan buoc dang nhap them.
+
+
+------------------------------------------------------------------
+CACH KHAC: KHONG DUNG TUNNEL (Cloudflare DNS mau cam -> IP cong ty)
+------------------------------------------------------------------
+Chi dung neu cong ty dang mo port 443 ve NAS va KHONG muon dung tunnel:
+1. Trong docker-compose.yml:
+   - xoa ca khoi "cloudflared:";
+   - bo dau # o 2 dong "ports:" va "- \"3000:3000\"" cua web.
+   Trong .env xoa dong TUNNEL_TOKEN.
+2. DSM > Control Panel > Login Portal > Advanced > Reverse Proxy > Create:
+     Source     : HTTPS, services.agena.com.vn, port 443
+     Destination: HTTP, localhost, port 3000
+   Can co chung chi SSL cho services.agena.com.vn tren DSM
+   (Cloudflare Origin Certificate, hoac Let's Encrypt).
+3. Cloudflare DNS: ban ghi A "services" -> IP public cong ty, bat Proxied (mau cam).
+   SSL/TLS mode: Full (strict).
+
+
+------------------------------------------------------------------
+LOI THUONG GAP
+------------------------------------------------------------------
+- Web bao "password authentication failed for user agena_app":
+  APP_DB_PASSWORD trong .env da bi doi SAU lan chay dau. Mat khau chi
+  duoc ghi vao database o lan dau tien. Hay dat lai dung mat khau cu.
+  Neu chua co du lieu that: Stop project, xoa thu muc data/postgres, Build lai.
+- Trang bao 502 / Bad gateway tren Cloudflare: agena-web chua chay xong
+  hoac dang loi. Xem Log cua agena-web.
+- Dang nhap xong bi quay lai trang dang nhap: kiem tra BETTER_AUTH_URL va
+  TRUSTED_ORIGINS dung la https://services.agena.com.vn (khong co dau / o cuoi),
+  sua xong phai Build lai.
+- Khong nhan duoc email: xem log agena-web co dong "[mail]".
+  Kiem tra SMTP_USER / SMTP_PASS.

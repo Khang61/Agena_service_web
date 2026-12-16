@@ -1,0 +1,279 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  /* Bảng màu theo theme "Valo" của cổng dịch vụ gốc (docs/reference/…/styles.css). */
+  --background: #fafafa;
+  --foreground: #464646;
+  --card: #ffffff;
+  --card-foreground: #474747;
+  --popover: #ffffff;
+  --popover-foreground: #474747;
+  --primary: #197de1;
+  --primary-foreground: #ecf2f8;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #191919;
+  --muted: #f5f5f5;
+  --muted-foreground: #7d7d7d;
+  --accent: #e8f2fc;
+  --accent-foreground: #191919;
+  --destructive: #ed473b;
+  --border: #d5d5d5;
+  --input: #c5c5c5;
+  --ring: #197de1;
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.25rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.68 0.15 255);
+  --primary-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-weight: 300;
+    font-size: 16px;
+    line-height: 1.55;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* ===== Thành phần kiểu Valo (giống cổng dịch vụ gốc) ===== */
+@layer components {
+  /* Nút xám mặc định */
+  .valo-btn {
+    position: relative;
+    height: 37px;
+    padding: 0 16px;
+    color: #191919;
+    font-weight: 400;
+    border-radius: 4px;
+    border: 1px solid #c5c5c5;
+    border-bottom-color: #bcbcbc;
+    background-color: #fafafa;
+    background-image: linear-gradient(to bottom, #fafafa 2%, #efefef 98%);
+    box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 #e7e7e7, 0 2px 3px rgba(0, 0, 0, 0.05);
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  .valo-btn:hover:not(:disabled) {
+    background-image: linear-gradient(rgba(186, 186, 186, 0.1), rgba(186, 186, 186, 0.1)), linear-gradient(to bottom, #fafafa 2%, #efefef 98%);
+  }
+  .valo-btn:active:not(:disabled) {
+    background-image: linear-gradient(rgba(125, 125, 125, 0.2), rgba(125, 125, 125, 0.2)), linear-gradient(to bottom, #fafafa 2%, #efefef 98%);
+  }
+
+  /* Nút chính màu xanh (vd "Có" trong hộp xác nhận) */
+  .valo-btn-primary {
+    height: 37px;
+    padding: 0 19px;
+    min-width: 81px;
+    color: #ecf2f8;
+    font-weight: 700;
+    border-radius: 4px;
+    border: 1px solid #1362b1;
+    border-top-color: #156ab3;
+    border-bottom-color: #1156a8;
+    background-color: #197de1;
+    background-image: linear-gradient(to bottom, #1b87e3 2%, #166ed5 98%);
+    box-shadow: inset 0 1px 0 #4d98e6, inset 0 -1px 0 #166bca, 0 2px 3px rgba(0, 0, 0, 0.05);
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.05);
+  }
+  .valo-btn-primary:hover:not(:disabled) {
+    background-image: linear-gradient(rgba(90, 160, 234, 0.1), rgba(90, 160, 234, 0.1)), linear-gradient(to bottom, #1b87e3 2%, #166ed5 98%);
+  }
+  .valo-btn-primary:active:not(:disabled) {
+    background-image: linear-gradient(rgba(2, 62, 122, 0.2), rgba(2, 62, 122, 0.2)), linear-gradient(to bottom, #1b87e3 2%, #166ed5 98%);
+  }
+
+  .valo-btn:focus-visible,
+  .valo-btn-primary:focus-visible,
+  .valo-field:focus-visible,
+  .valo-field:focus {
+    outline: none;
+    border-color: #197de1;
+    box-shadow: 0 0 0 2px rgba(25, 125, 225, 0.5);
+  }
+
+  /* Ô nhập liệu */
+  .valo-field {
+    border-radius: 4px;
+    border: 1px solid #c5c5c5;
+    background: #fff;
+    color: #474747;
+    font-weight: 400;
+    box-shadow: inset 0 1px 0 #f7f7f7, 0 1px 0 rgba(255, 255, 255, 0.1);
+    transition: box-shadow 180ms, border 180ms;
+  }
+  .valo-field[aria-invalid="true"] {
+    border-color: #ed473b;
+  }
+  /* Ô chỉ đọc */
+  .valo-field-readonly {
+    border-radius: 4px;
+    border: 1px solid #c5c5c5;
+    background: #fafafa;
+    color: #464646;
+    font-weight: 400;
+  }
+
+  /* Khung có thanh tiêu đề */
+  .valo-panel {
+    background: #fff;
+    color: #474747;
+    border-radius: 4px;
+    border: 1px solid #d5d5d5;
+    box-shadow: 0 2px 3px rgba(0, 0, 0, 0.05);
+  }
+  .valo-panel-caption {
+    min-height: 37px;
+    padding: 0 12px;
+    line-height: 36px;
+    border-bottom: 1px solid #d5d5d5;
+    background-color: #fafafa;
+    background-image: linear-gradient(to bottom, #fafafa 2%, #f6f6f6 98%);
+    color: #464646;
+    font-weight: 400;
+    font-size: 14px;
+    box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 #eee;
+    border-radius: 3px 3px 0 0;
+  }
+
+  /* Bảng */
+  .valo-table {
+    background: #fafafa;
+    color: #464646;
+    border: 1px solid #d4d4d4;
+  }
+  .valo-table thead th {
+    background-color: #fafafa;
+    background-image: linear-gradient(to bottom, #fafafa 2%, #efefef 98%);
+    border-bottom: 1px solid #d4d4d4;
+    border-left: 1px solid #d4d4d4;
+    font-weight: 400;
+    font-size: 12px;
+    color: #464646;
+    height: 37px;
+    padding: 0 12px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .valo-table tbody td {
+    border-left: 1px solid #d4d4d4;
+    height: 37px;
+    padding: 4px 12px;
+    vertical-align: middle;
+  }
+  .valo-table thead th:first-child,
+  .valo-table tbody td:first-child {
+    border-left: 0;
+  }
+  .valo-table tbody tr {
+    background: #fff;
+    border-bottom: 1px solid #e3e3e3;
+  }
+  .valo-table tbody tr:nth-child(even) {
+    background: #f5f5f5;
+  }
+}
+
+/* Ô combo (input + datalist): ẩn mũi tên mặc định của Chrome, dùng nút Valo riêng. */
+.combo-input::-webkit-calendar-picker-indicator {
+  display: none !important;
+  opacity: 0;
+}
+
