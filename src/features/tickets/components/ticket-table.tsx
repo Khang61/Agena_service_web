@@ -33,11 +33,12 @@ export function TicketTable({ rows, staff }: { rows: TicketTableRow[]; staff: bo
   return (
     <div className="valo-table overflow-hidden">
       <div className="max-h-[70vh] overflow-auto">
-        <table className="valo-table w-full min-w-[1100px] border-collapse border-0 text-base">
+        {/* Mô tả lỗi xuống dòng (tối đa 2 dòng) để bảng vừa màn hình ~1150px; nhân viên có thêm cột Khách hàng nên rộng hơn. */}
+        <table className={`valo-table w-full ${staff ? "min-w-[1100px]" : "min-w-[900px]"} border-collapse border-0 text-base`}>
           <thead className="sticky top-0 z-10">
             <tr>
               {headers.map((h) => (
-                <th key={h} scope="col">
+                <th key={h} scope="col" className="leading-tight whitespace-normal">
                   {h}
                 </th>
               ))}
@@ -64,8 +65,8 @@ export function TicketTable({ rows, staff }: { rows: TicketTableRow[]; staff: bo
                   </Link>
                 </td>
                 {staff && <td className="max-w-56 truncate">{r.customerName}</td>}
-                <td className="whitespace-nowrap">{r.creatorName}</td>
-                <td className="whitespace-nowrap">{r.deviceName}</td>
+                <td className="min-w-24">{r.creatorName}</td>
+                <td>{r.deviceName}</td>
                 <td className="whitespace-nowrap">{r.serialNumber}</td>
                 <td className="whitespace-nowrap">{r.hasHandpiece ? (r.type === "handpiece" ? t.common.yes : t.common.no) : ""}</td>
                 <td className="whitespace-nowrap">{formatDate(r.createdAt)}</td>
@@ -73,8 +74,8 @@ export function TicketTable({ rows, staff }: { rows: TicketTableRow[]; staff: bo
                 <td className="font-mono text-sm whitespace-nowrap">{r.waiting}</td>
                 <td className="whitespace-nowrap">{r.assigneeName ?? ""}</td>
                 <td className="whitespace-nowrap">{formatDate(r.deliveryDate)}</td>
-                <td className="max-w-[28rem] truncate" title={r.errorDescription}>
-                  {r.errorDescription}
+                <td title={r.errorDescription}>
+                  <div className="line-clamp-2 min-w-32 break-words">{r.errorDescription}</div>
                 </td>
               </tr>
             ))}

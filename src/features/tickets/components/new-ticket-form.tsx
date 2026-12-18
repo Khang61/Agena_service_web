@@ -174,7 +174,7 @@ export function NewTicketForm({
             >
               <NativeSelect
                 id="modelId"
-                className="sm:max-w-[232px]"
+                className="sm:max-w-[300px]"
                 aria-invalid={!!errors.modelId || undefined}
                 {...form.register(
                   "modelId",

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { FormRow } from "@/components/form/form-row";
 import { Panel } from "@/components/panel";
 import { fmt } from "@/i18n";
 import { getDict } from "@/i18n/server";
-import { requireUser } from "@/lib/auth/get-session";
+import { getSessionUser, requireUser } from "@/lib/auth/get-session";
+import type { SessionUser } from "@/lib/auth/session-user";
 import { AppError } from "@/lib/errors/app-error";
 import { formatDate } from "@/lib/format";
 import { isStaff } from "@/lib/rbac/role-permissions";
@@ -19,18 +21,28 @@ import { StaffControls } from "@/features/tickets/components/staff-controls";
 import { UploadDocumentsButton } from "@/features/tickets/components/upload-documents-button";
 import { getTicketDetail, listAssignableStaff } from "@/features/tickets/ticket-queries";
 
-export async function generateMetadata({ params }: PageProps<"/tickets/[id]">): Promise<Metadata> {
-  const [{ id }, t] = await Promise.all([params, getDict()]);
-  return { title: fmt(t.ticket.panel, { id }) };
-}
-
-async function loadDetail(user: Awaited<ReturnType<typeof requireUser>>, id: number) {
+/** Đọc chi tiết 1 lần cho cả tiêu đề tab lẫn nội dung trang (cùng 1 request). null = không có / không được xem. */
+const findDetail = cache(async (user: SessionUser, id: number) => {
+  if (!Number.isInteger(id) || id <= 0) return null;
   try {
     return await getTicketDetail(user, id);
   } catch (err) {
-    if (err instanceof AppError && err.code === "NOT_FOUND") notFound();
+    if (err instanceof AppError && err.code === "NOT_FOUND") return null;
     throw err;
   }
+});
+
+export async function generateMetadata({ params }: PageProps<"/tickets/[id]">): Promise<Metadata> {
+  const [{ id }, t, user] = await Promise.all([params, getDict(), getSessionUser()]);
+  const found = user ? await findDetail(user, Number(id)) : null;
+  // Ticket không tồn tại / của khách khác → cùng tiêu đề với trang 404.
+  return { title: found ? fmt(t.ticket.panel, { id }) : t.notFound.title };
+}
+
+async function loadDetail(user: SessionUser, id: number) {
+  const d = await findDetail(user, id);
+  if (!d) notFound();
+  return d;
 }
 
 export default async function TicketDetailPage({ params }: PageProps<"/tickets/[id]">) {

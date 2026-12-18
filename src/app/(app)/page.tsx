@@ -45,7 +45,11 @@ export default async function HomePage() {
           <p>{stats.kind === "customer" ? t.home.noNewInputs : t.home.staffNoNewInputs}</p>
         ) : (
           <div>
-            <p>{fmt(stats.kind === "customer" ? t.home.newInputs : t.home.staffNewInputs, { count: inputs.total })}</p>
+            <p>{inputs.total === 1
+                ? stats.kind === "customer"
+                  ? t.home.newInputsOne
+                  : t.home.staffNewInputsOne
+                : fmt(stats.kind === "customer" ? t.home.newInputs : t.home.staffNewInputs, { count: inputs.total })}</p>
             <ul className="mt-2 list-disc space-y-1 pl-6">
               {inputs.tickets.map((r) => (
                 <li key={r.ticketId}>

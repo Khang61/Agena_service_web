@@ -41,7 +41,8 @@ export async function PortalShell({ user, showNav = true, children }: { user: Se
 
       <footer className="mt-6 font-mono text-[11px] leading-snug text-[#191919]">
         <div>Version: {APP_VERSION}</div>
-        <div>{t.site.footerCompany}</div>
+        <div>{t.site.footerCopyright}</div>
+        <div>{t.site.footerBrand}</div>
       </footer>
     </div>
   );

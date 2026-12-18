@@ -81,3 +81,9 @@ prompt.md
 # Tài liệu nội bộ / tài liệu của bên thứ ba – không đưa lên repo công khai
 /HUONG_DAN_CHAY_VA_PUBLIC_WEB_NAS.md
 /docs/reference/
+
+# File zip (gói NAS, bản tải về từ NAS có .env + database) – không bao giờ đưa lên repo
+*.zip
+
+# Tai lieu noi bo (bao cao loi...)
+/*.docx

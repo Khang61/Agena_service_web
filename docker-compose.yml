@@ -50,9 +50,12 @@ services:
       TZ: ${TZ:-Asia/Ho_Chi_Minh}
     volumes:
       - ./data/uploads:/data/uploads
+    # service_started (không dùng service_healthy): Container Manager của Synology có lúc dùng lại container db cũ
+    # không mang healthcheck → báo "agena-db has no healthcheck configured" và không chạy web.
+    # Web tự chờ CSDL sẵn sàng (deploy.mjs thử lại tối đa 60 giây) nên không cần chờ healthcheck.
     depends_on:
       db:
-        condition: service_healthy
+        condition: service_started
     # Chỉ bật 2 dòng dưới nếu dùng Reverse Proxy của DSM / Cloudflare DNS thay cho Tunnel:
     # ports:
     #   - "3000:3000"
