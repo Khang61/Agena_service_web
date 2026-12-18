@@ -1,0 +1,9 @@
+để up mới service
+vào nas
+web_package -> 
+ giữ lại file .env, docker yaml
+sau đó vào up trong web_package file mới và ghi đè. 2 file .env và file docker không đổi giữ nguyên chỉ thay đổi những file yêu cầu
+sau đó vào project manager trên nas 
+vào project bấm vào stop, clean
+vào image bấm delete agena-service-web tag latest bấm xóa
+sau đó bấm build lại
