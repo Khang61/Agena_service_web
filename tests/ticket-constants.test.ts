@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCategory, parseStateFilter, waitingDuration } from "@/features/tickets/ticket-constants";
+import { parseCategory, parseStateFilter, staffTransitionError, waitingDuration } from "@/features/tickets/ticket-constants";
 
 const t0 = new Date("2025-01-10T03:28:00Z");
 const plus = (min: number) => new Date(t0.getTime() + min * 60_000);
@@ -33,5 +33,33 @@ describe("tham số lọc", () => {
     expect(parseCategory("customer", true)).toBe("customer");
     expect(parseCategory("serial", false)).toBe("serial");
     expect(parseCategory(undefined, true)).toBe("ticket");
+  });
+});
+
+describe("quy tắc nhân viên đổi trạng thái", () => {
+  const base = { assignee: "ktv", prevAssignee: "ktv", issueFixed: false, reason: null } as const;
+
+  it("từ Đang xử lý trở đi phải có KTV; Đã tiếp nhận thì không cần", () => {
+    expect(staffTransitionError({ ...base, from: "requested", to: "opened", assignee: null, prevAssignee: null })).toBeNull();
+    for (const to of ["in_progress", "waiting", "can_be_closed"] as const)
+      expect(staffTransitionError({ ...base, from: "opened", to, assignee: null, prevAssignee: null })?.key).toBe("needsTechnician");
+    expect(staffTransitionError({ ...base, from: "requested", to: "closed", assignee: null, prevAssignee: null, issueFixed: true })?.key).toBe("needsTechnician");
+  });
+
+  it("không bỏ KTV khi đang xử lý; ticket cũ thiếu KTV vẫn sửa được ô khác nếu không đổi trạng thái", () => {
+    expect(staffTransitionError({ ...base, from: "in_progress", to: "in_progress", assignee: null })?.key).toBe("needsTechnician");
+    expect(staffTransitionError({ ...base, from: "in_progress", to: "in_progress", assignee: null, prevAssignee: null })).toBeNull();
+  });
+
+  it("đóng: phải tick Đã khắc phục hoặc ghi lý do", () => {
+    expect(staffTransitionError({ ...base, from: "in_progress", to: "closed" })?.key).toBe("closeReasonRequired");
+    expect(staffTransitionError({ ...base, from: "in_progress", to: "closed", reason: "  " })?.key).toBe("closeReasonRequired");
+    expect(staffTransitionError({ ...base, from: "in_progress", to: "closed", issueFixed: true })).toBeNull();
+    expect(staffTransitionError({ ...base, from: "in_progress", to: "closed", reason: "Khách không phản hồi" })).toBeNull();
+  });
+
+  it("mở lại ticket đã đóng: phải ghi lý do", () => {
+    expect(staffTransitionError({ ...base, from: "closed", to: "opened" })?.key).toBe("reopenReasonRequired");
+    expect(staffTransitionError({ ...base, from: "closed", to: "in_progress", reason: "Lỗi tái phát" })).toBeNull();
   });
 });

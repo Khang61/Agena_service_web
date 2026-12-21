@@ -5,13 +5,14 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useActionSubmit } from "@/components/form/use-action-submit";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { fmt } from "@/i18n";
 import { useI18n } from "@/i18n/client";
-import { getUserPasswordAction, resetPasswordAction } from "../user-actions";
+import { updateCredentialsAction } from "../user-actions";
 import { PasswordField, passwordFieldError } from "./password-field";
 
-/** Tên đăng nhập + mật khẩu + nút sao chép – dùng sau khi tạo tài khoản và trong hộp "Xem mật khẩu". */
+/** Tên đăng nhập + mật khẩu + nút sao chép – hiện 1 lần sau khi tạo tài khoản / đặt lại mật khẩu. */
 export function CredentialBox({ username, password }: { username: string; password: string }) {
   const { t } = useI18n();
   const u = t.users;
@@ -38,39 +39,32 @@ export function CredentialBox({ username, password }: { username: string; passwo
   );
 }
 
-/** Nút chìa khóa trên dòng tài khoản: xem mật khẩu đang dùng, cấp mật khẩu mới. */
+/**
+ * Nút chìa khóa (dòng nhân viên và dòng khách hàng): Admin đổi tên đăng nhập và/hoặc đặt mật khẩu mới.
+ * Web không lưu mật khẩu nên không xem lại được; đặt mới xong hiện 1 lần để Admin ghi lại gửi người dùng.
+ */
 export function UserPasswordDialog({ id, name, username }: { id: string; name: string; username: string }) {
   const { t } = useI18n();
   const u = t.users;
   const { pending, run } = useActionSubmit();
   const [open, setOpen] = useState(false);
-  const [password, setPassword] = useState<string | null | undefined>(undefined); // undefined = đang tải
-  const [confirming, setConfirming] = useState(false);
+  const [done, setDone] = useState<{ username: string; password: string } | null>(null);
+  const [newUsername, setNewUsername] = useState(username);
   const [newPassword, setNewPassword] = useState("");
-  const [newPasswordError, setNewPasswordError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<{ username?: string | null; password?: string | null }>({});
+  const changed = newUsername.trim().toLowerCase() !== username || newPassword.trim() !== "";
 
-  function startConfirm(on: boolean) {
-    setConfirming(on);
-    setNewPassword("");
-    setNewPasswordError(null);
-  }
-
-  async function load() {
-    setPassword(undefined);
-    startConfirm(false);
-    const res = await getUserPasswordAction({ id });
-    setPassword(res.ok ? res.data.password : null);
-    if (!res.ok) toast.error(res.error);
-  }
-
-  async function issueNew() {
-    const localError = passwordFieldError(newPassword, t);
-    if (localError) return setNewPasswordError(localError);
-    const res = await run(() => resetPasswordAction({ id, password: newPassword }), { success: u.passwordReset });
-    if (res.ok) {
-      setPassword(res.data.password);
-      startConfirm(false);
-    } else setNewPasswordError(res.fieldErrors?.password ?? null);
+  async function save() {
+    const usernameError = newUsername.trim() ? null : t.errors.required;
+    const passwordError = newPassword.trim() ? passwordFieldError(newPassword, t) : null;
+    if (usernameError || passwordError) return setErrors({ username: usernameError, password: passwordError });
+    const res = await run(() => updateCredentialsAction({ id, username: newUsername, password: newPassword.trim() || null }), {
+      success: newPassword.trim() ? u.passwordReset : u.credentialsSaved,
+    });
+    if (!res.ok) return setErrors({ username: res.fieldErrors?.username, password: res.fieldErrors?.password });
+    // Có mật khẩu mới → hiện để ghi lại; chỉ đổi tên → đóng luôn.
+    if (res.data.password) setDone({ username: res.data.username, password: res.data.password });
+    else setOpen(false);
   }
 
   return (
@@ -78,7 +72,12 @@ export function UserPasswordDialog({ id, name, username }: { id: string; name: s
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) void load();
+        if (o) {
+          setDone(null);
+          setNewUsername(username);
+          setNewPassword("");
+          setErrors({});
+        }
       }}
     >
       <DialogTrigger render={<Button variant="ghost" size="icon-sm" aria-label={u.passwordButton} title={u.passwordButton} />}>
@@ -87,39 +86,60 @@ export function UserPasswordDialog({ id, name, username }: { id: string; name: s
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{fmt(u.passwordTitle, { name })}</DialogTitle>
-          {password === null && <DialogDescription>{u.noStoredPassword}</DialogDescription>}
+          <DialogDescription>{done ? u.passwordResetHint : u.credentialsHint}</DialogDescription>
         </DialogHeader>
-        {password === undefined && <p className="text-sm text-muted-foreground">{t.common.loading}</p>}
-        {password && <CredentialBox username={username} password={password} />}
-        {confirming && (
-          <>
-            <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{fmt(u.newPasswordQuestion, { name })}</p>
+        {done ? (
+          <CredentialBox username={done.username} password={done.password} />
+        ) : (
+          <form
+            id={`cred-${id}`}
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-foreground/80">
+                {u.username}
+                <span className="text-destructive">*</span>
+              </span>
+              <Input
+                value={newUsername}
+                autoComplete="off"
+                autoCapitalize="none"
+                className="font-mono"
+                aria-invalid={!!errors.username || undefined}
+                onChange={(e) => {
+                  setNewUsername(e.target.value);
+                  setErrors({ ...errors, username: null });
+                }}
+              />
+              {errors.username ? <span className="text-xs text-destructive">{errors.username}</span> : <span className="text-xs text-muted-foreground">{u.usernameChangeHint}</span>}
+            </label>
             <PasswordField
               value={newPassword}
               onChange={(v) => {
                 setNewPassword(v);
-                setNewPasswordError(null);
+                setErrors({ ...errors, password: null });
               }}
-              error={newPasswordError}
+              error={errors.password}
+              required={false}
+              hint={u.passwordKeepHint}
             />
-          </>
+          </form>
         )}
         <DialogFooter>
-          {confirming ? (
-            <>
-              <Button variant="outline" onClick={() => startConfirm(false)} disabled={pending}>
-                {t.common.no}
-              </Button>
-              <Button onClick={issueNew} disabled={pending}>
-                {pending ? t.common.saving : t.common.yes}
-              </Button>
-            </>
+          {done ? (
+            <Button onClick={() => setOpen(false)}>{t.common.close}</Button>
           ) : (
             <>
-              <Button variant="outline" onClick={() => startConfirm(true)} disabled={password === undefined}>
-                {u.newPassword}
+              <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+                {t.common.cancel}
               </Button>
-              <Button onClick={() => setOpen(false)}>{t.common.close}</Button>
+              <Button type="submit" form={`cred-${id}`} disabled={pending || !changed}>
+                {pending ? t.common.saving : t.common.save}
+              </Button>
             </>
           )}
         </DialogFooter>

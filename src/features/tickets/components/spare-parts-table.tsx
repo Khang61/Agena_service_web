@@ -1,6 +1,6 @@
 "use client";
 
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PackageCheckIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { useActionSubmit } from "@/components/form/use-action-submit";
 import { Button } from "@/components/ui/button";
@@ -47,8 +47,10 @@ const EMPTY: Form = {
 };
 
 /**
- * Linh kiện thay thế. Nhân viên Agena thêm/sửa/xóa; khách hàng chỉ xác nhận đã nhận
- * (Đã nhận, S/N nhận được, Ngày nhận).
+ * Linh kiện thay thế – mỗi bên một hộp riêng:
+ * - Nhân viên Agena: thêm/sửa/xóa phần gửi (mã, mô tả, số lượng, phí, S/N gửi, yêu cầu gửi trả, ghi chú).
+ * - Khách hàng: nút "Xác nhận đã nhận" trên từng dòng → Đã nhận, S/N đã nhận, Ngày nhận.
+ * Bảng vẫn hiện đủ cột để hai bên cùng đối chiếu.
  */
 export function SparePartsTable({ ticketId, parts, staff }: { ticketId: number; parts: SparePartRow[]; staff: boolean }) {
   const { t } = useI18n();
@@ -75,27 +77,42 @@ export function SparePartsTable({ ticketId, parts, staff }: { ticketId: number; 
     else setErrors(res.fieldErrors ?? {});
   }
 
-  const headers = [c.sapPart, c.partNumber, c.description, c.quantity, c.charged, c.price, c.snShipped, c.requestBack, c.received, c.snReceived, c.dateReceived, c.comment, ""];
-  const canEditRow = staff || parts.length > 0;
+  function openPart(p: SparePartRow) {
+    setErrors({});
+    setForm({
+      ...p,
+      quantity: String(p.quantity),
+      sapPart: p.sapPart ?? "",
+      partNumber: p.partNumber ?? "",
+      description: p.description ?? "",
+      price: p.price ?? "",
+      snShipped: p.snShipped ?? "",
+      snReceived: p.snReceived ?? "",
+      dateReceived: p.dateReceived ?? "",
+      comment: p.comment ?? "",
+    });
+  }
 
-  const field = (k: keyof Form, label: string, opts: { staffOnly?: boolean; type?: string; textarea?: boolean } = {}) => {
-    const disabled = opts.staffOnly && !staff;
+  // Bỏ cột Mã SAP (Agena không dùng); dữ liệu cũ nếu có vẫn giữ trong database.
+  const headers = [c.partNumber, c.description, c.quantity, c.charged, c.price, c.snShipped, c.requestBack, c.received, c.snReceived, c.dateReceived, c.comment, ""];
+
+  const field = (k: keyof Form, label: string, opts: { type?: string; textarea?: boolean } = {}) => {
     const value = (form?.[k] ?? "") as string;
     return (
       <label className="flex flex-col gap-1 text-sm">
         <span className="text-foreground/80">{label}</span>
         {opts.textarea ? (
-          <Textarea rows={2} value={value} disabled={disabled} onChange={(e) => set(k, e.target.value as never)} />
+          <Textarea rows={2} value={value} onChange={(e) => set(k, e.target.value as never)} />
         ) : (
-          <Input type={opts.type ?? "text"} value={value} disabled={disabled} aria-invalid={!!errors[k] || undefined} onChange={(e) => set(k, e.target.value as never)} />
+          <Input type={opts.type ?? "text"} value={value} aria-invalid={!!errors[k] || undefined} onChange={(e) => set(k, e.target.value as never)} />
         )}
         {errors[k] && <span className="text-xs text-destructive">{errors[k]}</span>}
       </label>
     );
   };
-  const check = (k: "charged" | "requestBack" | "received", label: string, staffOnly = false) => (
+  const check = (k: "charged" | "requestBack" | "received", label: string) => (
     <label className="flex items-center gap-2 text-sm">
-      <Checkbox checked={!!form?.[k]} disabled={staffOnly && !staff} onCheckedChange={(v) => set(k, v === true)} />
+      <Checkbox checked={!!form?.[k]} onCheckedChange={(v) => set(k, v === true)} />
       {label}
     </label>
   );
@@ -110,7 +127,7 @@ export function SparePartsTable({ ticketId, parts, staff }: { ticketId: number; 
         </div>
       )}
       <div className="valo-table max-h-80 min-h-56 overflow-auto">
-        <table className="valo-table w-full min-w-[1200px] border-collapse border-0 text-base">
+        <table className="valo-table w-full min-w-[1100px] border-collapse border-0 text-base">
           <thead className="sticky top-0">
             <tr>
               {headers.map((h, i) => (
@@ -130,7 +147,6 @@ export function SparePartsTable({ ticketId, parts, staff }: { ticketId: number; 
             )}
             {parts.map((p) => (
               <tr key={p.id}>
-                <td>{p.sapPart}</td>
                 <td>{p.partNumber}</td>
                 <td className="max-w-64 break-words">{p.description}</td>
                 <td className="tabular-nums">{p.quantity}</td>
@@ -143,28 +159,13 @@ export function SparePartsTable({ ticketId, parts, staff }: { ticketId: number; 
                 <td className="whitespace-nowrap">{formatDate(p.dateReceived)}</td>
                 <td className="max-w-64 break-words">{p.comment}</td>
                 <td className="px-2 py-1.5 whitespace-nowrap">
-                  {canEditRow && (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={staff ? t.ticket.editPart : t.ticket.confirmReceipt}
-                      onClick={() => {
-                        setErrors({});
-                        setForm({
-                          ...p,
-                          quantity: String(p.quantity),
-                          sapPart: p.sapPart ?? "",
-                          partNumber: p.partNumber ?? "",
-                          description: p.description ?? "",
-                          price: p.price ?? "",
-                          snShipped: p.snShipped ?? "",
-                          snReceived: p.snReceived ?? "",
-                          dateReceived: p.dateReceived ?? "",
-                          comment: p.comment ?? "",
-                        });
-                      }}
-                    >
+                  {staff ? (
+                    <Button variant="ghost" size="icon-sm" aria-label={t.ticket.editPart} title={t.ticket.editPart} onClick={() => openPart(p)}>
                       <PencilIcon className="text-muted-foreground" />
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" onClick={() => openPart(p)}>
+                      <PackageCheckIcon /> {t.ticket.confirmReceipt}
                     </Button>
                   )}
                   {staff && (
@@ -190,23 +191,34 @@ export function SparePartsTable({ ticketId, parts, staff }: { ticketId: number; 
       <Dialog open={form !== null} onOpenChange={(o) => !o && setForm(null)}>
         <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{form?.id ? (staff ? t.ticket.editPart : t.ticket.confirmReceipt) : t.ticket.addPart}</DialogTitle>
+            <DialogTitle>{staff ? (form?.id ? t.ticket.editPart : t.ticket.addPart) : t.ticket.confirmReceipt}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
-            {field("sapPart", c.sapPart, { staffOnly: true })}
-            {field("partNumber", c.partNumber, { staffOnly: true })}
-            <div className="sm:col-span-2">{field("description", c.description, { staffOnly: true })}</div>
-            {field("quantity", c.quantity, { staffOnly: true, type: "number" })}
-            {field("price", c.price, { staffOnly: true })}
-            {field("snShipped", c.snShipped, { staffOnly: true })}
-            <div className="flex flex-col justify-end gap-2 pb-1">
-              {check("charged", c.charged, true)}
-              {check("requestBack", c.requestBack, true)}
-            </div>
-            <div className="border-t pt-3 sm:col-span-2">{check("received", c.received)}</div>
-            {field("snReceived", c.snReceived)}
-            {field("dateReceived", c.dateReceived, { type: "date" })}
-            <div className="sm:col-span-2">{field("comment", c.comment, { staffOnly: true, textarea: true })}</div>
+            {staff ? (
+              <>
+                <div className="sm:col-span-2">{field("partNumber", c.partNumber)}</div>
+                <div className="sm:col-span-2">{field("description", c.description)}</div>
+                {field("quantity", c.quantity, { type: "number" })}
+                {field("price", c.price)}
+                {field("snShipped", c.snShipped)}
+                <div className="flex flex-col justify-end gap-2 pb-1">
+                  {check("charged", c.charged)}
+                  {check("requestBack", c.requestBack)}
+                </div>
+                <div className="sm:col-span-2">{field("comment", c.comment, { textarea: true })}</div>
+              </>
+            ) : (
+              <>
+                {/* Khách đối chiếu với linh kiện Agena đã gửi. */}
+                <p className="text-sm text-muted-foreground sm:col-span-2">
+                  {[form?.partNumber, form?.description].filter(Boolean).join(" – ")}
+                  {form?.snShipped ? ` · ${c.snShipped}: ${form.snShipped}` : ""}
+                </p>
+                <div className="sm:col-span-2">{check("received", c.received)}</div>
+                {field("snReceived", c.snReceived)}
+                {field("dateReceived", c.dateReceived, { type: "date" })}
+              </>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setForm(null)}>

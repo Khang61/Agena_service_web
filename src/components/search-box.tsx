@@ -2,7 +2,7 @@
 
 import { SearchIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 
 /** Ô tìm kiếm ghi vào ?q= trên URL (chờ 300ms sau khi ngừng gõ). */
@@ -11,17 +11,15 @@ export function SearchBox({ placeholder, initial }: { placeholder: string; initi
   const pathname = usePathname();
   const params = useSearchParams();
   const [text, setText] = useState(initial);
-  const first = useRef(true);
 
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    // Chỉ đổi URL khi từ khóa thật sự khác (không chạy lúc mở trang → giữ nguyên ?page=).
+    if (text.trim() === (params.get("q") ?? "")) return;
     const id = setTimeout(() => {
       const sp = new URLSearchParams(params.toString());
       if (text.trim()) sp.set("q", text.trim());
       else sp.delete("q");
+      sp.delete("page"); // từ khóa mới → về trang 1
       router.replace(`${pathname}?${sp.toString()}`, { scroll: false });
     }, 300);
     return () => clearTimeout(id);

@@ -1,11 +1,10 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, ilike, ne } from "drizzle-orm";
+import { and, asc, count, eq, ilike, ne, sql } from "drizzle-orm";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { db, type DbOrTx } from "@/db/client";
-import { accounts, sessions, users, userSecrets } from "@/db/schema";
-import { decryptPassword, encryptPassword } from "@/lib/auth/password-vault";
-import { realEmail, syntheticEmail, USERNAME_PATTERN } from "@/lib/auth/username";
+import { accounts, sessions, users } from "@/db/schema";
+import { realEmail, SYNTHETIC_EMAIL_DOMAIN, syntheticEmail, USERNAME_PATTERN } from "@/lib/auth/username";
 import { AppError, notFound } from "@/lib/errors/app-error";
 import type { z } from "@/lib/zod";
 import { changeOwnPasswordSchema, type createUserSchema, type updateUserSchema } from "./user-schemas";
@@ -22,6 +21,26 @@ async function assertAnotherActiveAdmin(tx: DbOrTx, userId: string) {
   if (!admins.some((a) => a.id !== userId)) throw new AppError("VALIDATION", "lastAdmin");
 }
 
+/**
+ * Tài khoản đã có dữ liệu trên web: tạo / được giao phiếu, viết tin nhắn hoặc upload file.
+ * Có dữ liệu → không xóa được (giữ lịch sử phiếu bảo hành), chỉ khóa (ngừng dùng).
+ */
+// Ghi rõ tên bảng: Drizzle bỏ tiền tố bảng khi query chỉ có 1 bảng → "id" trong truy vấn con sẽ bị hiểu nhầm.
+export const accountInUse = sql<boolean>`(
+  exists (select 1 from "tickets" t where t."created_by_id" = "users"."id" or t."assigned_to_id" = "users"."id")
+  or exists (select 1 from "ticket_entries" e where e."author_id" = "users"."id")
+  or exists (select 1 from "ticket_documents" d where d."uploaded_by_id" = "users"."id")
+)`;
+
+/** Tên đăng nhập mới không được trùng với tài khoản khác. */
+async function assertUsernameFree(tx: DbOrTx, username: string, exceptId: string | null) {
+  const [dup] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(exceptId ? and(eq(users.username, username), ne(users.id, exceptId)) : eq(users.username, username));
+  if (dup) throw new AppError("CONFLICT", "usernameTaken", { username: "usernameTaken" });
+}
+
 export type Profile = { name: string; role: (typeof users.$inferInsert)["role"]; customerId: number | null; phone: string | null; email: string | null };
 
 function profileValues(d: Profile, username: string) {
@@ -35,15 +54,6 @@ function profileValues(d: Profile, username: string) {
   };
 }
 
-/** Ghi (hoặc thay) bản mã hóa hai chiều của mật khẩu → Admin xem lại. */
-export async function savePasswordCopy(tx: DbOrTx, userId: string, password: string) {
-  const passwordEnc = encryptPassword(password);
-  await tx
-    .insert(userSecrets)
-    .values({ userId, passwordEnc })
-    .onConflictDoUpdate({ target: userSecrets.userId, set: { passwordEnc, updatedAt: new Date() } });
-}
-
 export type NewAccount = { id: string; username: string; password: string };
 
 /**
@@ -54,8 +64,7 @@ export async function insertUserTx(
   tx: DbOrTx,
   d: Profile & { username: string; password: string; isActive?: boolean },
 ): Promise<NewAccount> {
-  const [dup] = await tx.select({ id: users.id }).from(users).where(eq(users.username, d.username));
-  if (dup) throw new AppError("CONFLICT", "usernameTaken", { username: "usernameTaken" });
+  await assertUsernameFree(tx, d.username, null);
   const password = d.password;
   const hash = await hashPassword(password);
   const id = randomUUID();
@@ -67,7 +76,6 @@ export async function insertUserTx(
     ...profileValues(d, d.username),
   });
   await tx.insert(accounts).values({ id: randomUUID(), accountId: id, providerId: "credential", userId: id, password: hash });
-  await savePasswordCopy(tx, id, password);
   return { id, username: d.username, password };
 }
 
@@ -97,33 +105,65 @@ export async function updateUser(d: z.output<typeof updateUserSchema>) {
     if (!current || current.role === "customer") throw notFound();
     const profile = profileValues(d, current.username ?? d.id);
     if (profile.role !== "admin") await assertAnotherActiveAdmin(tx, d.id);
-    const [row] = await tx.update(users).set({ ...profile, updatedAt: new Date() }).where(eq(users.id, d.id)).returning({ id: users.id });
+    const [row] = await tx
+      .update(users)
+      .set({ ...profile, updatedAt: new Date() })
+      .where(eq(users.id, d.id))
+      .returning({ id: users.id });
     if (!row) throw notFound();
   });
 }
 
 /**
- * Cấp mật khẩu mới (Admin tự nhập) → đăng xuất tài khoản đó trên mọi thiết bị (vd khi khách quên mật khẩu).
+ * Admin đổi tên đăng nhập (trong transaction có sẵn). Mật khẩu và các phiên đang đăng nhập giữ nguyên;
+ * lần đăng nhập sau dùng tên mới. Email tổng hợp (khi không có email thật) đổi theo tên mới.
  */
-export async function resetPassword(userId: string, password: string): Promise<{ password: string }> {
-  const hash = await hashPassword(password);
-  await db.transaction(async (tx) => {
-    const updated = await tx
-      .update(accounts)
-      .set({ password: hash, updatedAt: new Date() })
-      .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")))
-      .returning({ id: accounts.id });
-    if (!updated.length) throw notFound();
-    await savePasswordCopy(tx, userId, password);
-    await tx.delete(sessions).where(eq(sessions.userId, userId));
-  });
-  return { password };
+export async function renameUserTx(tx: DbOrTx, id: string, username: string) {
+  const [current] = await tx.select({ username: users.username, email: users.email }).from(users).where(eq(users.id, id)).for("update");
+  if (!current) throw notFound();
+  if (current.username === username) return;
+  await assertUsernameFree(tx, username, id);
+  const email = current.email.endsWith(SYNTHETIC_EMAIL_DOMAIN) ? syntheticEmail(username) : current.email;
+  await tx.update(users).set({ username, displayUsername: username, email, updatedAt: new Date() }).where(eq(users.id, id));
 }
 
-/** Mật khẩu hiện tại (Admin xem lại). null = chưa lưu (tài khoản tạo trước khi có tính năng này) hoặc không giải mã được. */
-export async function getStoredPassword(userId: string): Promise<string | null> {
-  const [row] = await db.select({ enc: userSecrets.passwordEnc }).from(userSecrets).where(eq(userSecrets.userId, userId));
-  return row ? decryptPassword(row.enc) : null;
+/**
+ * Xóa hẳn tài khoản – chỉ khi chưa có dữ liệu (xem `accountInUse`). Không tự xóa mình, luôn còn 1 Admin hoạt động.
+ * Phiên đăng nhập, mật khẩu, dấu "đã đọc" của tài khoản bị xóa theo (ON DELETE CASCADE).
+ */
+export async function deleteUser(id: string, actorId: string) {
+  if (id === actorId) throw new AppError("VALIDATION", "selfDelete");
+  await db.transaction(async (tx) => {
+    const [row] = await tx.select({ id: users.id, inUse: accountInUse }).from(users).where(eq(users.id, id)).for("update");
+    if (!row) throw notFound();
+    if (row.inUse) throw new AppError("VALIDATION", "accountInUse");
+    await assertAnotherActiveAdmin(tx, id);
+    await tx.delete(users).where(eq(users.id, id));
+  });
+}
+
+/**
+ * Nút chìa khóa: Admin đổi tên đăng nhập và/hoặc đặt mật khẩu mới (null = giữ mật khẩu cũ).
+ * Đặt mật khẩu mới → đăng xuất tài khoản đó trên mọi thiết bị. Trả về để hiện cho Admin ghi lại.
+ */
+export async function updateCredentials(id: string, username: string, password: string | null): Promise<{ username: string; password: string | null }> {
+  await db.transaction(async (tx) => {
+    await renameUserTx(tx, id, username);
+    if (password) await setPasswordTx(tx, id, password);
+  });
+  return { username, password };
+}
+
+/** Đặt mật khẩu mới trong transaction có sẵn → đăng xuất tài khoản đó trên mọi thiết bị. */
+export async function setPasswordTx(tx: DbOrTx, userId: string, password: string) {
+  const hash = await hashPassword(password);
+  const updated = await tx
+    .update(accounts)
+    .set({ password: hash, updatedAt: new Date() })
+    .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")))
+    .returning({ id: accounts.id });
+  if (!updated.length) throw notFound();
+  await tx.delete(sessions).where(eq(sessions.userId, userId));
 }
 
 /** Khóa / mở khóa. Khóa → thu hồi mọi phiên ngay. */
@@ -150,15 +190,17 @@ export async function changeOwnPassword(userId: string, currentSessionToken: str
   const hash = await hashPassword(d.newPassword);
   await db.transaction(async (tx) => {
     await tx.update(accounts).set({ password: hash, updatedAt: new Date() }).where(eq(accounts.id, acc.id));
-    await savePasswordCopy(tx, userId, d.newPassword);
     const others = currentSessionToken ? and(eq(sessions.userId, userId), ne(sessions.token, currentSessionToken)) : eq(sessions.userId, userId);
     await tx.delete(sessions).where(others);
   });
 }
 
-/** Tài khoản nhân viên Agena (Quản trị + Kỹ thuật viên). */
-export async function listStaffUsers() {
-  return db
+/** Tài khoản nhân viên Agena (Quản trị + Kỹ thuật viên), phân trang `pageSize` dòng. */
+export async function listStaffUsers(page: number, pageSize: number) {
+  const [{ total }] = await db.select({ total: count() }).from(users).where(ne(users.role, "customer"));
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const current = Math.min(Math.max(1, page), pages);
+  const rows = await db
     .select({
       id: users.id,
       username: users.username,
@@ -168,11 +210,14 @@ export async function listStaffUsers() {
       email: users.email,
       isActive: users.isActive,
       lastLoginAt: users.lastLoginAt,
+      inUse: accountInUse,
     })
     .from(users)
     .where(ne(users.role, "customer"))
     .orderBy(asc(users.role), asc(users.username))
-    .then((rows) => rows.map((r) => ({ ...r, email: realEmail(r.email) })));
+    .limit(pageSize)
+    .offset((current - 1) * pageSize);
+  return { rows: rows.map((r) => ({ ...r, email: realEmail(r.email) })), total, page: current, pages };
 }
 
-export type UserRow = Awaited<ReturnType<typeof listStaffUsers>>[number];
+export type UserRow = Awaited<ReturnType<typeof listStaffUsers>>["rows"][number];

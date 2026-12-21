@@ -88,9 +88,14 @@ export function UserDialog({ initial }: { initial?: UserFormValues }) {
         </DialogHeader>
         <form id="user-form" onSubmit={form.handleSubmit(onSubmit)} className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm">
-            {label(u.username, true)}
-            <Input autoComplete="off" autoCapitalize="none" disabled={!!initial} aria-invalid={!!errors.username || undefined} {...form.register("username", initial ? {} : required)} />
-            {err("username") ?? (!initial && <span className="text-xs text-muted-foreground">{u.usernameHint}</span>)}
+            {label(u.username, !initial)}
+            {initial ? (
+              // Đổi tên đăng nhập / mật khẩu ở nút chìa khóa trên dòng tài khoản.
+              <Input value={initial.username} disabled readOnly className="font-mono" />
+            ) : (
+              <Input autoComplete="off" autoCapitalize="none" aria-invalid={!!errors.username || undefined} {...form.register("username", required)} />
+            )}
+            {err("username") ?? <span className="text-xs text-muted-foreground">{initial ? u.usernameEditHint : u.usernameHint}</span>}
           </label>
           {!initial && (
             <Controller

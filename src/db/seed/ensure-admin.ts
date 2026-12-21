@@ -2,9 +2,8 @@ import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { encryptPassword } from "../../lib/auth/password-vault";
 import { normalizeUsername, syntheticEmail } from "../../lib/auth/username";
-import { accounts, users, userSecrets } from "../schema";
+import { accounts, users } from "../schema";
 
 /**
  * Tạo tài khoản Quản trị nếu chưa có tên đăng nhập này (nên tự đổi mật khẩu sau lần đăng nhập đầu).
@@ -25,7 +24,6 @@ export async function ensureAdmin(db: NodePgDatabase, rawUsername: string, passw
       role: "admin",
     });
     await tx.insert(accounts).values({ id: randomUUID(), accountId: id, providerId: "credential", userId: id, password: await hashPassword(password) });
-    await tx.insert(userSecrets).values({ userId: id, passwordEnc: encryptPassword(password) });
   });
   return true;
 }

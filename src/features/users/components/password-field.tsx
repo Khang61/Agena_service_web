@@ -12,7 +12,20 @@ export function passwordFieldError(value: string, t: { errors: { required: strin
 }
 
 /** Ô mật khẩu Admin tự nhập cho tài khoản. Hiện chữ rõ (không che) vì Admin cần ghi lại để gửi khách. */
-export function PasswordField({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string | null }) {
+export function PasswordField({
+  value,
+  onChange,
+  error,
+  hint,
+  required = true,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  error?: string | null;
+  /** Thay dòng gợi ý mặc định ("Tối thiểu 8 ký tự"). */
+  hint?: string;
+  required?: boolean;
+}) {
   const { t } = useI18n();
   const u = t.users;
   const id = useId();
@@ -20,7 +33,7 @@ export function PasswordField({ value, onChange, error }: { value: string; onCha
     <div className="flex flex-col gap-1 text-sm">
       <label htmlFor={id} className="text-foreground/80">
         {u.password}
-        <span className="text-destructive">*</span>
+        {required && <span className="text-destructive">*</span>}
       </label>
       <Input
         id={id}
@@ -34,7 +47,7 @@ export function PasswordField({ value, onChange, error }: { value: string; onCha
         aria-invalid={!!error || undefined}
         className="font-mono"
       />
-      {error ? <span className="text-xs text-destructive">{error}</span> : <span className="text-xs text-muted-foreground">{u.passwordHint}</span>}
+      {error ? <span className="text-xs text-destructive">{error}</span> : <span className="text-xs text-muted-foreground">{hint ?? u.passwordHint}</span>}
     </div>
   );
 }

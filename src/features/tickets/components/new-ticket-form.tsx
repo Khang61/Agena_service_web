@@ -80,6 +80,22 @@ export function NewTicketForm({
     },
   });
   const errors = form.formState.errors;
+  // Gợi ý ô serial: số serial (dòng chính) + dòng máy · khách hàng (khách hàng chỉ nhân viên thấy); gõ tên khách cũng lọc được.
+  const deviceOptions = devices.map((d) => ({
+    value: d.serialNumber,
+    keywords: `${d.deviceName} ${d.customerName ?? ""}`,
+    detail: (
+      <>
+        {d.deviceName}
+        {d.customerName && (
+          <>
+            <span className="px-1.5 text-muted-foreground/50">·</span>
+            <span className="font-medium text-foreground/75">{d.customerName}</span>
+          </>
+        )}
+      </>
+    ),
+  }));
   const type = useWatch({ control: form.control, name: "type" });
   const serialNumber = useWatch({
     control: form.control,
@@ -87,6 +103,24 @@ export function NewTicketForm({
   });
   const device = findDevice(devices, serialNumber);
   const isNewDevice = serialNumber.trim() !== "" && !device;
+  // Nhân viên gõ nhầm tên khách hàng vào ô serial → nhắc (không thì chuỗi đó bị coi là serial mới).
+  const typedKey = serialNumber.trim().toLocaleLowerCase("vi");
+  const customerLike =
+    isNewDevice && customers && typedKey.length >= 3 ? customers.find((c) => c.name.toLocaleLowerCase("vi").includes(typedKey)) : undefined;
+  const serialHint = device ? (
+    <span className="text-foreground">
+      {fmt(device.customerName ? t.newTicket.deviceMatchStaff : t.newTicket.deviceMatch, {
+        model: device.deviceName,
+        customer: device.customerName ?? "",
+      })}
+    </span>
+  ) : customerLike ? (
+    <span className="text-amber-700">{fmt(t.newTicket.looksLikeCustomer, { name: customerLike.name })}</span>
+  ) : isNewDevice ? (
+    <span className="text-amber-700">{customers ? t.newTicket.newDevice : t.newTicket.newDeviceCustomer}</span>
+  ) : (
+    t.newTicket.serialHint
+  );
   const modelId = useWatch({ control: form.control, name: "modelId" });
   // Ô nào hiện tùy dòng máy: máy đã có → dòng máy của máy đó; máy mới → dòng máy vừa chọn.
   const spec =
@@ -134,12 +168,12 @@ export function NewTicketForm({
             label={t.newTicket.serial}
             htmlFor="serialNumber"
             required
-            hint={isNewDevice ? t.newTicket.newDevice : t.newTicket.serialHint}
+            hint={serialHint}
             error={errors.serialNumber?.message}
           >
             <ComboInput
               id="serialNumber"
-              list="device-list"
+              options={deviceOptions}
               autoComplete="off"
               className="sm:max-w-[232px]"
               aria-invalid={!!errors.serialNumber || undefined}
@@ -155,14 +189,6 @@ export function NewTicketForm({
                 },
               })}
             />
-            <datalist id="device-list">
-              {devices.map((d) => (
-                <option key={d.id} value={d.serialNumber}>
-                  {d.deviceName}
-                  {d.customerName ? ` (${d.customerName})` : ""}
-                </option>
-              ))}
-            </datalist>
           </FormRow>
 
           {isNewDevice && (
@@ -253,7 +279,7 @@ export function NewTicketForm({
             >
               <ComboInput
                 id="handpieceSerial"
-                list="handpiece-list"
+                options={(device?.handpieces ?? []).map((h) => ({ value: h.serialNumber, detail: h.name, keywords: h.name ?? "" }))}
                 autoComplete="off"
                 className="sm:max-w-[232px]"
                 aria-invalid={!!errors.handpieceSerial || undefined}
@@ -262,13 +288,6 @@ export function NewTicketForm({
                   hasHandpiece && type === "handpiece" ? req : undefined,
                 )}
               />
-              <datalist id="handpiece-list">
-                {device?.handpieces.map((h) => (
-                  <option key={h.serialNumber} value={h.serialNumber}>
-                    {h.name ?? ""}
-                  </option>
-                ))}
-              </datalist>
             </FormRow>
           )}
 

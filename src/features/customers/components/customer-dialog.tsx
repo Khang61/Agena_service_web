@@ -23,11 +23,25 @@ export type CustomerFormValues = {
   address: string;
   notes: string;
   isActive: boolean;
+  /** Tài khoản đăng nhập hiện có của khách hàng (null = chưa có). */
+  accountId: string | null;
   username: string;
   password: string;
 };
 
-const EMPTY: CustomerFormValues = { id: null, name: "", contactPerson: "", phone: "", email: "", address: "", notes: "", isActive: true, username: "", password: "" };
+const EMPTY: CustomerFormValues = {
+  id: null,
+  name: "",
+  contactPerson: "",
+  phone: "",
+  email: "",
+  address: "",
+  notes: "",
+  isActive: true,
+  accountId: null,
+  username: "",
+  password: "",
+};
 
 type Created = { id: string; username: string; password: string };
 
@@ -64,7 +78,7 @@ export function CustomerDialog({
   canManageAccounts = false,
 }: {
   initial?: CustomerFormValues;
-  /** Admin: thêm khách hàng kèm tài khoản đăng nhập. */
+  /** Admin: thêm / sửa khách hàng kèm tài khoản đăng nhập (tên đăng nhập + mật khẩu). */
   canManageAccounts?: boolean;
 }) {
   const { t } = useI18n();
@@ -76,13 +90,27 @@ export function CustomerDialog({
   const errors = form.formState.errors;
   const isActive = useWatch({ control: form.control, name: "isActive" });
   const name = useWatch({ control: form.control, name: "name" });
-  const withAccount = !initial && canManageAccounts;
-  const suggestion = useUsernameSuggestion(name ?? "", open && withAccount, (u) => form.setValue("username", u, { shouldValidate: false }));
+  const isCreate = !initial;
+  const hasAccount = !!initial?.accountId;
+  // Khách đã có tài khoản → đổi tên đăng nhập / mật khẩu ở nút chìa khóa, không ở đây.
+  const withAccount = canManageAccounts && !hasAccount;
+  // Gợi ý tên đăng nhập chỉ khi thêm mới (sửa khách chưa có tài khoản: để trống = chưa tạo tài khoản).
+  const suggestion = useUsernameSuggestion(name ?? "", open && withAccount && isCreate, (u) => form.setValue("username", u, { shouldValidate: false }));
   const required = { validate: (v: unknown) => String(v ?? "").trim() !== "" || t.errors.required };
+  const usernameRules = {
+    validate: (v: string) => !isCreate || v.trim() !== "" || t.errors.required,
+  };
+  const passwordRules = {
+    validate: (v: string, all: CustomerFormValues) => {
+      // Sửa khách chưa có tài khoản: mật khẩu chỉ bắt buộc khi nhập tên đăng nhập (= tạo tài khoản).
+      if (!isCreate && !all.username.trim() && !v.trim()) return true;
+      return passwordFieldError(v, t) ?? true;
+    },
+  };
 
   async function onSubmit(v: CustomerFormValues) {
-    const { username, password, ...customer } = v;
-    const account = withAccount ? { username, password } : { username: null, password: null };
+    const { username, password, ...customer } = v; // accountId thừa → zod bỏ qua
+    const account = withAccount ? { username: username.trim() || null, password: password.trim() || null } : { username: null, password: null };
     const res = await run(() => saveCustomerAction({ ...customer, ...account }), { success: c.saved, setError: form.setError });
     if (!res.ok) return;
     if (res.data.account) setCreated(res.data.account);
@@ -163,25 +191,33 @@ export function CustomerDialog({
                   <label className="flex flex-col gap-1 text-sm">
                     <span className="text-foreground/80">
                       {t.users.username}
-                      <span className="text-destructive">*</span>
+                      {isCreate && <span className="text-destructive">*</span>}
                     </span>
                     <Input
                       autoComplete="off"
                       autoCapitalize="none"
+                      className="font-mono"
                       aria-invalid={!!errors.username || undefined}
-                      {...form.register("username", { ...required, onChange: suggestion.markTouched })}
+                      {...form.register("username", { ...usernameRules, onChange: suggestion.markTouched })}
                     />
                     {errors.username ? (
                       <span className="text-xs text-destructive">{errors.username.message}</span>
                     ) : (
-                      <span className="text-xs text-muted-foreground">{c.usernameHint}</span>
+                      <span className="text-xs text-muted-foreground">{isCreate ? c.usernameHint : c.accountOptionalHint}</span>
                     )}
                   </label>
                   <Controller
                     control={form.control}
                     name="password"
-                    rules={{ validate: (v) => passwordFieldError(v, t) ?? true }}
-                    render={({ field, fieldState }) => <PasswordField value={field.value} onChange={field.onChange} error={fieldState.error?.message} />}
+                    rules={passwordRules}
+                    render={({ field, fieldState }) => (
+                      <PasswordField
+                        value={field.value}
+                        onChange={field.onChange}
+                        error={fieldState.error?.message}
+                        required={isCreate}
+                      />
+                    )}
                   />
                 </fieldset>
               )}

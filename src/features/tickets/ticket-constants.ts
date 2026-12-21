@@ -37,6 +37,34 @@ export const STAFF_ONLY_CATEGORIES: readonly FilterCategory[] = ["customer"];
 
 export const PAGE_SIZE = 50;
 
+/** Từ "Đang xử lý" trở đi phải có KTV Agena phụ trách. */
+export const STATES_NEED_TECH: readonly TicketState[] = ["in_progress", "waiting", "can_be_closed", "closed"];
+
+export type TransitionError = { field: "assignedToId" | "reason"; key: "needsTechnician" | "closeReasonRequired" | "reopenReasonRequired" };
+
+/**
+ * Quy tắc khi nhân viên đổi trạng thái / phân công (dùng chung server + giao diện):
+ * - Chuyển sang Đang xử lý, Chờ, Có thể đóng, Đã đóng → phải có KTV (và không được bỏ KTV khi đang ở các trạng thái đó).
+ * - Đóng ticket → phải tick "Đã khắc phục" hoặc ghi lý do.
+ * - Mở lại ticket đã đóng → phải ghi lý do.
+ * Không bắt đi tuần tự từng bước. Trả về null nếu hợp lệ.
+ */
+export function staffTransitionError(p: {
+  from: TicketState;
+  to: TicketState;
+  assignee: string | null;
+  prevAssignee: string | null;
+  issueFixed: boolean;
+  reason: string | null;
+}): TransitionError | null {
+  const changing = p.from !== p.to;
+  if (!p.assignee && STATES_NEED_TECH.includes(p.to) && (changing || p.prevAssignee)) return { field: "assignedToId", key: "needsTechnician" };
+  const reason = p.reason?.trim();
+  if (changing && p.to === "closed" && !p.issueFixed && !reason) return { field: "reason", key: "closeReasonRequired" };
+  if (changing && p.from === "closed" && !reason) return { field: "reason", key: "reopenReasonRequired" };
+  return null;
+}
+
 export function parseStateFilter(v: unknown): StateFilter {
   return typeof v === "string" && (STATE_FILTERS as readonly string[]).includes(v) ? (v as StateFilter) : DEFAULT_STATE_FILTER;
 }

@@ -84,16 +84,4 @@ export const verifications = pgTable("verifications", {
   ...timestamps,
 });
 
-/**
- * Bản sao mật khẩu MÃ HÓA HAI CHIỀU (AES-256-GCM, khóa suy từ BETTER_AUTH_SECRET) để Admin xem lại / in thẻ bảo hành.
- * Đăng nhập vẫn kiểm bằng hash trong accounts.password; bảng này chỉ phục vụ hiển thị cho Admin.
- */
-export const userSecrets = pgTable("user_secrets", {
-  userId: text()
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
-  passwordEnc: text().notNull(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
-
 export type { UserRole } from "../enums";

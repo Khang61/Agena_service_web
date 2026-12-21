@@ -1,6 +1,5 @@
-import { normalizeUsername, USERNAME_PATTERN } from "@/lib/auth/username";
 import { optText, reqText, z } from "@/lib/zod";
-import { accountPassword } from "@/features/users/user-schemas";
+import { accountPassword, usernameField } from "@/features/users/user-schemas";
 
 export const customerSchema = z.object({
   id: z.number().int().positive().nullish(),
@@ -16,18 +15,18 @@ export const customerSchema = z.object({
   isActive: z.boolean(),
 });
 
-const username = z.string().transform(normalizeUsername).pipe(z.string().regex(USERNAME_PATTERN, "usernameFormat"));
+const username = usernameField;
 
 /**
- * Thêm/sửa khách hàng. `username` + `password` (chỉ khi thêm mới, chỉ Admin) → tạo luôn tài khoản đăng nhập.
+ * Thêm/sửa khách hàng kèm tài khoản đăng nhập (phần tài khoản chỉ Admin).
+ * Thêm mới: có `username` thì bắt buộc `password`. Sửa: đổi tên / mật khẩu nếu khác, chưa có tài khoản thì tạo
+ * (`password` null = giữ mật khẩu cũ – kiểm tra ở service).
  */
 export const saveCustomerSchema = customerSchema
   .extend({
     username: username.nullish().transform((v) => v ?? null),
     password: accountPassword.nullish().transform((v) => v ?? null),
   })
-  .refine((v) => !v.username || v.password, { path: ["password"], message: "required" });
-
-export const customerAccountSchema = z.object({ customerId: z.number().int().positive(), username, password: accountPassword });
+  .refine((v) => v.id || !v.username || v.password, { path: ["password"], message: "required" });
 
 export type CustomerInput = z.input<typeof customerSchema>;

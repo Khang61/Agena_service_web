@@ -16,7 +16,7 @@ const eslintConfig = defineConfig([
     ".claude/**",
     // Gói đóng sẵn để upload lên NAS (bản sao mã nguồn)
     "UP_NAS/**",
-    "UP_NAS_cu_*/**",
+    "UP_NAS_*/**",
     "_backup*/**",
     ".opencode/**",
     "plans/**",

@@ -14,6 +14,7 @@ import {
 import type { SessionUser } from "@/lib/auth/session-user";
 import { AppError, forbidden, notFound } from "@/lib/errors/app-error";
 import { VN_TIMEZONE } from "@/lib/format";
+import { staffTransitionError } from "./ticket-constants";
 import { isStaff } from "@/lib/rbac/role-permissions";
 import {
   type DeviceModelOption,
@@ -103,6 +104,12 @@ async function applyState(
     toState: to,
   });
   ticket.state = to;
+}
+
+/** Ném lỗi nếu nhân viên đổi trạng thái / phân công sai quy tắc (xem staffTransitionError). */
+function assertTransition(p: Parameters<typeof staffTransitionError>[0]) {
+  const err = staffTransitionError(p);
+  if (err) throw new AppError("VALIDATION", err.key, { [err.field]: err.key });
 }
 
 /** Hai số cuối của năm hiện tại theo giờ Việt Nam. */
@@ -257,6 +264,16 @@ export async function addMessage(
   const staff = isStaff(user.role);
   await db.transaction(async (tx) => {
     const ticket = await lockTicket(tx, input.ticketId, user);
+    // Nhân viên đổi trạng thái kèm tin nhắn: nội dung tin nhắn chính là lý do đóng / mở lại.
+    if (staff && input.newState)
+      assertTransition({
+        from: ticket.state,
+        to: input.newState,
+        assignee: ticket.assignedToId,
+        prevAssignee: ticket.assignedToId,
+        issueFixed: ticket.issueFixed,
+        reason: input.body,
+      });
     await tx
       .insert(ticketEntries)
       .values({
@@ -291,6 +308,21 @@ export async function updateTicket(
   if (!isStaff(user.role)) throw forbidden();
   await db.transaction(async (tx) => {
     const ticket = await lockTicket(tx, input.ticketId, user);
+    // Phân công một ticket "Mới gửi" mà không chọn trạng thái khác → coi như đã tiếp nhận.
+    const target =
+      input.state === "requested" &&
+      input.assignedToId &&
+      ticket.state === "requested"
+        ? "opened"
+        : input.state;
+    assertTransition({
+      from: ticket.state,
+      to: target,
+      assignee: input.assignedToId,
+      prevAssignee: ticket.assignedToId,
+      issueFixed: input.issueFixed,
+      reason: input.reason,
+    });
 
     if (input.assignedToId !== ticket.assignedToId) {
       let assigneeName: string | null = null;
@@ -333,25 +365,30 @@ export async function updateTicket(
         .where(eq(tickets.id, ticket.id));
     }
 
-    // Phân công một ticket "Mới gửi" mà không chọn trạng thái khác → coi như đã tiếp nhận.
-    const target =
-      input.state === "requested" &&
-      input.assignedToId &&
-      ticket.state === "requested"
-        ? "opened"
-        : input.state;
+    // Lý do đóng / mở lại → ghi thành tin nhắn (khách cũng thấy) ngay trước dòng đổi trạng thái.
+    if (input.reason && target !== ticket.state)
+      await tx.insert(ticketEntries).values({
+        ticketId: ticket.id,
+        authorId: user.id,
+        fromSupport: true,
+        kind: "message",
+        body: input.reason,
+      });
     await applyState(tx, ticket, target, user);
   });
 }
 
-/** Khách hàng xác nhận đóng ticket (sự cố đã được khắc phục) khi Agena đã đề nghị đóng. */
+/**
+ * Khách hàng xác nhận đóng ticket (sự cố đã được khắc phục) khi Agena đã đề nghị đóng.
+ * Nhân viên đóng ticket ở khung "Xử lý" (có kiểm tra KTV / lý do), không qua đây.
+ */
 export async function customerCloseTicket(ticketId: number, user: SessionUser) {
+  if (isStaff(user.role)) throw forbidden();
   await db.transaction(async (tx) => {
     const ticket = await lockTicket(tx, ticketId, user);
     if (ticket.state === "closed")
       throw new AppError("VALIDATION", "ticketClosed");
-    if (!isStaff(user.role) && ticket.state !== "can_be_closed")
-      throw forbidden();
+    if (ticket.state !== "can_be_closed") throw forbidden();
     await tx
       .update(tickets)
       .set({ issueFixed: true, updatedAt: new Date() })
@@ -382,11 +419,14 @@ type SparePartInput = z.output<typeof sparePartSchema>;
 
 /**
  * Lưu linh kiện thay thế.
- * - Nhân viên: thêm/sửa mọi cột.
- * - Khách hàng: chỉ xác nhận đã nhận (Đã nhận, S/N nhận được, Ngày nhận) trên dòng có sẵn.
+ * - Nhân viên: thêm/sửa phần gửi (mã, mô tả, số lượng, phí, S/N gửi, yêu cầu gửi trả, ghi chú).
+ * - Khách hàng: chỉ xác nhận đã nhận (Đã nhận, S/N đã nhận, Ngày nhận) trên dòng có sẵn.
  */
 export async function saveSparePart(input: SparePartInput, user: SessionUser) {
   const staff = isStaff(user.role);
+  // Nhân viên phải nhập Mã linh kiện hoặc Mô tả → không tạo dòng linh kiện rỗng.
+  if (staff && !input.partNumber && !input.description)
+    throw new AppError("VALIDATION", "partIdentRequired", { description: "partIdentRequired" });
   await db.transaction(async (tx) => {
     const ticket = await lockTicket(tx, input.ticketId, user);
     const receipt = {
@@ -394,8 +434,8 @@ export async function saveSparePart(input: SparePartInput, user: SessionUser) {
       snReceived: input.snReceived,
       dateReceived: input.dateReceived,
     };
-    const full = {
-      ...receipt,
+    // Phần gửi: chỉ nhân viên Agena nhập. Phần nhận: chỉ khách hàng xác nhận (nhân viên không điền thay).
+    const shipping = {
       sapPart: input.sapPart,
       partNumber: input.partNumber,
       description: input.description,
@@ -408,13 +448,13 @@ export async function saveSparePart(input: SparePartInput, user: SessionUser) {
     };
     if (!input.id) {
       if (!staff) throw forbidden();
-      await tx.insert(spareParts).values({ ticketId: ticket.id, ...full });
+      await tx.insert(spareParts).values({ ticketId: ticket.id, ...shipping });
       await touchTicket(tx, ticket.id);
       return;
     }
     const [row] = await tx
       .update(spareParts)
-      .set({ ...(staff ? full : receipt), updatedAt: new Date() })
+      .set({ ...(staff ? shipping : receipt), updatedAt: new Date() })
       .where(
         and(eq(spareParts.id, input.id), eq(spareParts.ticketId, ticket.id)),
       )

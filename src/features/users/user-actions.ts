@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { protectedAction } from "@/lib/actions/protected-action";
 import { getSessionToken } from "@/lib/auth/get-session";
 import { z } from "@/lib/zod";
-import { changeOwnPasswordSchema, createUserSchema, resetPasswordSchema, updateUserSchema, userIdSchema } from "./user-schemas";
-import { changeOwnPassword, createUser, getStoredPassword, resetPassword, setUserActive, updateUser } from "./user-service";
+import { changeOwnPasswordSchema, createUserSchema, updateCredentialsSchema, updateUserSchema, userIdSchema } from "./user-schemas";
+import { changeOwnPassword, createUser, deleteUser, setUserActive, updateCredentials, updateUser } from "./user-service";
 
 /** Trả về tài khoản + mật khẩu vừa đặt để Admin ghi lại ngay. */
 export const createUserAction = protectedAction("user.manage", createUserSchema, async (data) => {
@@ -19,15 +19,18 @@ export const updateUserAction = protectedAction("user.manage", updateUserSchema,
   revalidatePath("/admin/customers");
 });
 
-/** Cấp mật khẩu mới (Admin tự nhập) → trả về để hiển thị. */
-export const resetPasswordAction = protectedAction("user.manage", resetPasswordSchema, async ({ id, password }) => {
-  const res = await resetPassword(id, password);
+/** Xóa hẳn tài khoản chưa có dữ liệu (phiếu / tin nhắn / file). */
+export const deleteUserAction = protectedAction("user.manage", userIdSchema, async ({ id }, user) => {
+  await deleteUser(id, user.id);
+  revalidatePath("/admin/customers");
+});
+
+/** Nút chìa khóa: đổi tên đăng nhập và/hoặc đặt mật khẩu mới → trả về để hiển thị. */
+export const updateCredentialsAction = protectedAction("user.manage", updateCredentialsSchema, async ({ id, username, password }) => {
+  const res = await updateCredentials(id, username, password);
   revalidatePath("/admin/customers");
   return res;
 });
-
-/** Admin xem lại mật khẩu đang dùng (null = chưa lưu trên web). */
-export const getUserPasswordAction = protectedAction("user.manage", userIdSchema, async ({ id }) => ({ password: await getStoredPassword(id) }));
 
 export const setUserActiveAction = protectedAction(
   "user.manage",

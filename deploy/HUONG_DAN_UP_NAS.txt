@@ -24,8 +24,7 @@ BUOC 1. CHUAN BI FILE .env (lam tren may tinh, TRUOC khi upload)
 3. Mo .env va dien cac gia tri sau:
 
    BETTER_AUTH_SECRET  : chuoi ngau nhien 40 ky tu. KHONG DOI sau khi da chay that:
-                         doi la cac mat khau khach luu tren web (de admin xem lai)
-                         khong doc lai duoc, phai cap mat khau moi cho tung nguoi.
+                         doi la moi nguoi dang dang nhap bi dang xuat.
    POSTGRES_PASSWORD   : mat khau quan tri PostgreSQL.
    APP_DB_PASSWORD     : mat khau user "agena_app" ma web dung.
                          Phai KHAC POSTGRES_PASSWORD.
@@ -140,7 +139,7 @@ BUOC 5. KIEM TRA
    Vao muc Khach hang > Them moi: nhap khach hang + ten dang nhap
    -> tu nhap mat khau (toi thieu 8 ky tu)
    -> ghi lai / bam sao chep de gui cho khach
-   (xem lai sau bang nut chia khoa tren dong tai khoan).
+   (web khong luu mat khau: quen thi Admin dat lai bang nut chia khoa / hop Sua).
    Tai khoan nhan vien (KTV) tao o phan "Tai khoan nhan vien Agena"
    cuoi trang Khach hang.
 

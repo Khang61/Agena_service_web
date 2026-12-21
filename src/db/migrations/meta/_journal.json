@@ -71,6 +71,13 @@
       "when": 1797322024169,
       "tag": "0009_cloudy_liz_osborn",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797837155743,
+      "tag": "0010_drop_user_secrets",
+      "breakpoints": true
     }
   ]
 }

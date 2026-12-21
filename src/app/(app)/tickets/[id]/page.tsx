@@ -10,6 +10,7 @@ import type { SessionUser } from "@/lib/auth/session-user";
 import { AppError } from "@/lib/errors/app-error";
 import { formatDate } from "@/lib/format";
 import { isStaff } from "@/lib/rbac/role-permissions";
+import { CustomerCloseButton } from "@/features/tickets/components/customer-close-button";
 import { DocumentsTable } from "@/features/tickets/components/documents-table";
 import { MessageThread } from "@/features/tickets/components/message-thread";
 import { MarkTicketRead } from "@/features/tickets/components/mark-ticket-read";
@@ -52,12 +53,13 @@ export default async function TicketDetailPage({ params }: PageProps<"/tickets/[
 
   const staff = isStaff(user.role);
   const [d, assignable] = await Promise.all([loadDetail(user, id), staff ? listAssignableStaff() : Promise.resolve([])]);
-  const { ticket, device, model } = d;
+  const { ticket, device, model, customer } = d;
   const tk = t.ticket;
 
   return (
     <div className="flex flex-col gap-5">
       <MarkTicketRead ticketId={ticket.id} entryCount={d.entries.length} />
+      {!staff && ticket.state === "can_be_closed" && <CustomerCloseButton ticketId={ticket.id} />}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
         {/* Cột trái: thông tin ticket */}
         <div className="flex flex-col gap-5">
@@ -70,6 +72,31 @@ export default async function TicketDetailPage({ params }: PageProps<"/tickets/[
               <FormRow label={tk.requestDate}>
                 <ReadField>{formatDate(ticket.createdAt)}</ReadField>
               </FormRow>
+              {/* Nhân viên: biết ngay ticket của ai, gọi cho ai (khách tự biết nên không hiện). */}
+              {staff && (
+                <>
+                  <FormRow label={tk.customer}>
+                    <ReadField>{customer.name}</ReadField>
+                  </FormRow>
+                  <FormRow label={t.customers.contactPerson}>
+                    <ReadField>{customer.contactPerson ?? ""}</ReadField>
+                  </FormRow>
+                  <FormRow label={t.customers.phone}>
+                    <ReadField>
+                      {customer.phone ? (
+                        <a className="text-primary hover:underline" href={`tel:${customer.phone.replace(/\s/g, "")}`}>
+                          {customer.phone}
+                        </a>
+                      ) : (
+                        ""
+                      )}
+                    </ReadField>
+                  </FormRow>
+                  <FormRow label={tk.createdBy}>
+                    <ReadField>{d.creatorName}</ReadField>
+                  </FormRow>
+                </>
+              )}
               <FormRow label={tk.deviceName}>
                 <ReadField>{model.name}</ReadField>
               </FormRow>
@@ -87,6 +114,17 @@ export default async function TicketDetailPage({ params }: PageProps<"/tickets/[
                   </FormRow>
                 </>
               )}
+              {/* Ô nhập lúc tạo ticket, tùy dòng máy. */}
+              {(model.hasLaserCounter || ticket.laserCounter) && (
+                <FormRow label={tk.laserCounter}>
+                  <ReadField>{ticket.laserCounter ?? ""}</ReadField>
+                </FormRow>
+              )}
+              {(model.hasSoftwareVersion || ticket.installedSoftware) && (
+                <FormRow label={tk.installedSoftware}>
+                  <ReadField>{ticket.installedSoftware ?? ""}</ReadField>
+                </FormRow>
+              )}
               <FormRow label={tk.stateOfTicket}>
                 <ReadField>{t.states[ticket.state]}</ReadField>
               </FormRow>
@@ -95,12 +133,10 @@ export default async function TicketDetailPage({ params }: PageProps<"/tickets/[
               </FormRow>
               <FormRow label="">
                 <div className="flex flex-col gap-3">
-                  <ReadCheck checked={ticket.issueFixed} label={tk.issueFixed} />
+                  {/* Nhân viên đã có ô sửa được ở khung "Xử lý" → không lặp lại ở đây. */}
+                  {!staff && <ReadCheck checked={ticket.issueFixed} label={tk.issueFixed} />}
                   <ReadCheck checked={ticket.personInjured} label={tk.injuredWarning} />
                 </div>
-              </FormRow>
-              <FormRow label={tk.fileUpload}>
-                <UploadDocumentsButton ticketId={ticket.id} />
               </FormRow>
             </div>
           </Panel>

@@ -35,7 +35,6 @@ export default async function TicketListPage({ searchParams }: PageProps<"/ticke
       <Pagination
         page={result.page}
         pages={result.pages}
-        total={result.total}
         params={{ cat: category, q, state }}
         basePath="/tickets"
         t={t}

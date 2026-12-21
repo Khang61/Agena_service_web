@@ -29,6 +29,8 @@ export const updateTicketSchema = z.object({
   state: z.enum(TICKET_STATE_VALUES),
   assignedToId: z.string().min(1).nullable(),
   issueFixed: z.boolean(),
+  /** Lý do đóng (khi chưa tick Đã khắc phục) / mở lại → ghi thành tin nhắn trong phần Trao đổi. */
+  reason: optText(2000),
 });
 
 export const updateShippingSchema = z.object({

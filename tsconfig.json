@@ -30,5 +30,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "UP_NAS", "UP_NAS_cu_*", "_backup*"]
+  "exclude": ["node_modules", "UP_NAS", "UP_NAS_*", "_backup*"]
 }
